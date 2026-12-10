@@ -12,7 +12,7 @@ import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
  * to be installable into any host plugin through a single call -- it started life inside another
  * mod and moved here unchanged.
  *
- * <p>The other half of this mod ships no code at all: 29 asset overrides under {@code
+ * <p>The other half of this mod ships no code at all: 31 asset overrides under {@code
  * Server/Item/Items/Soil/Grass} and friends give each grass family its own block group and a
  * one-directional transition hierarchy, so grass types blend into each other without stacking two
  * masks on the same seam. See {@code tools/generate_grass_overrides.py}.

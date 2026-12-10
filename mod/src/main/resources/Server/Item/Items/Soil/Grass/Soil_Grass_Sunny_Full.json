@@ -20,6 +20,9 @@
       "#7dba33"
     ],
     "TransitionTexture": "BlockTextures/Transition_Soil_Grass_Lush_GS.png",
+    "ParticleColor": "#709d2c",
+    "TextureComputedColor": "#709D2C",
+    "Group": "GrassDeepSunny",
     "TransitionToGroups": [
       "Stone",
       "Dirt",
@@ -27,20 +30,30 @@
       "Sand",
       "Sand_White",
       "Gravel",
+      "Wood",
       "Cobble",
       "Grass_Dry",
       "Grass_Burnt",
       "Grass_Wet",
       "Grass"
     ],
-    "ParticleColor": "#709d2c",
-    "TextureComputedColor": "#709D2C",
-    "Group": "GrassDeepSunny",
     "Tint": [
       "#7dba33"
     ],
     "TintDown": [],
     "BiomeTint": 0,
     "BiomeTintDown": 0
+  },
+  "IconProperties": {
+    "Scale": 0.58823,
+    "Rotation": [
+      22.5,
+      45,
+      22.5
+    ],
+    "Translation": [
+      0,
+      -13.5
+    ]
   }
 }

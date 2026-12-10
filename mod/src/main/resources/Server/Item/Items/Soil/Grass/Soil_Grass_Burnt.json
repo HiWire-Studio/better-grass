@@ -50,6 +50,13 @@
     "TintUp": [
       "#67b62d"
     ],
+    "TransitionTexture": "BlockTextures/Transition_Soil_Grass_Burnt.png",
+    "RandomTickProcedure": {
+      "AllowedTag": "Spreadable=Grass_Burnt",
+      "RevertBlock": "Soil_Dirt_Burnt"
+    },
+    "TextureComputedColor": "#ECECEC",
+    "Group": "Grass_Burnt",
     "TransitionToGroups": [
       "Stone",
       "Dirt",
@@ -57,15 +64,10 @@
       "Sand",
       "Sand_White",
       "Gravel",
+      "Wood",
+      "Cobble",
       "Grass_Wet",
       "Grass"
-    ],
-    "TransitionTexture": "BlockTextures/Transition_Soil_Grass_Burnt.png",
-    "RandomTickProcedure": {
-      "AllowedTag": "Spreadable=Grass_Burnt",
-      "RevertBlock": "Soil_Dirt_Burnt"
-    },
-    "TextureComputedColor": "#ECECEC",
-    "Group": "Grass_Burnt"
+    ]
   }
 }

@@ -1,14 +1,12 @@
 package studio.hiwire.bettergrass;
 
 import com.hypixel.hytale.event.EventRegistration;
-import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.universe.world.chunk.ChunkColumn;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.ChunkSection;
-import com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent;
+import com.hypixel.hytale.server.core.universe.world.events.ChunkSectionPreLoadProcessEvent;
 import java.util.logging.Level;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -28,10 +26,10 @@ import studio.hiwire.bettergrass.command.BetterGrassCommand;
  * <p><b>Where it runs.</b> Three hooks, no commands beyond an on/off switch:
  *
  * <ol>
- *   <li>chunk pre-load -- converts the interior of every chunk as it loads, new or saved, before
- *       anyone has been sent it, so the change is invisible;
- *   <li>chunk load ({@link BetterGrassChunkSystem}) -- finishes the border strips the pre-load pass
- *       could not decide without reading the chunk next door;
+ *   <li>section pre-load -- converts the interior of every section as it loads, new or saved,
+ *       before anyone has been sent it, so the change is invisible;
+ *   <li>section load ({@link BetterGrassChunkSystem}) -- finishes the border strips and bottom
+ *       slice the pre-load pass could not decide without reading neighbouring sections;
  *   <li>block place and break ({@link BetterGrassBlockEventSystems}) -- keeps player edits
  *       connected, nine positions at a time.
  * </ol>
@@ -45,7 +43,7 @@ public final class BetterGrassFeature {
 
   private final JavaPlugin plugin;
 
-  @Nullable private EventRegistration<?, ChunkPreLoadProcessEvent> chunkHook;
+  @Nullable private EventRegistration<?, ChunkSectionPreLoadProcessEvent> sectionHook;
   @Nullable private GrassVariants variants;
 
   private final FaceOcclusion occlusion = FaceOcclusion.fromBlockTypes();
@@ -65,10 +63,10 @@ public final class BetterGrassFeature {
   public static BetterGrassFeature install(@Nonnull final JavaPlugin plugin) {
     final var feature = new BetterGrassFeature(plugin);
 
-    feature.chunkHook =
+    feature.sectionHook =
         plugin
             .getEventRegistry()
-            .registerGlobal(ChunkPreLoadProcessEvent.class, feature::onChunkPreLoad);
+            .registerGlobal(ChunkSectionPreLoadProcessEvent.class, feature::onChunkSectionPreLoad);
 
     plugin.getChunkStoreRegistry().registerSystem(new BetterGrassChunkSystem(feature));
     plugin
@@ -83,11 +81,11 @@ public final class BetterGrassFeature {
     return feature;
   }
 
-  /** Unregisters the chunk hook. Blocks already converted stay converted. */
+  /** Unregisters the section hook. Blocks already converted stay converted. */
   public void shutdown() {
-    if (chunkHook != null) {
-      chunkHook.unregister();
-      chunkHook = null;
+    if (sectionHook != null) {
+      sectionHook.unregister();
+      sectionHook = null;
     }
   }
 
@@ -191,8 +189,8 @@ public final class BetterGrassFeature {
     return changed;
   }
 
-  /** Converts the interior of a chunk as it loads, before anyone has been sent it. */
-  private void onChunkPreLoad(@Nonnull final ChunkPreLoadProcessEvent event) {
+  /** Converts the interior of a section as it loads, before anyone has been sent it. */
+  private void onChunkSectionPreLoad(@Nonnull final ChunkSectionPreLoadProcessEvent event) {
     if (!enabled) {
       return;
     }
@@ -202,33 +200,13 @@ public final class BetterGrassFeature {
       return;
     }
 
-    final var column = event.getHolder().getComponent(ChunkColumn.getComponentType());
-    if (column == null) {
+    final var holder = event.getHolder();
+    final var chunkSection = holder.getComponent(ChunkSection.getComponentType());
+    final var blockSection = holder.getComponent(BlockSection.getComponentType());
+    if (chunkSection == null || blockSection == null || blockSection.isSolidAir()) {
       return;
     }
 
-    final var sectionHolders = column.getSectionHolders();
-    if (sectionHolders == null) {
-      return;
-    }
-
-    // Only the legacy height range: the rule reads everything outside it as empty.
-    final int sectionCount = Math.min(sectionHolders.length, ChunkUtil.HEIGHT_SECTIONS);
-    final var chunkSections = new ChunkSection[sectionCount];
-    final var blockSections = new BlockSection[sectionCount];
-    for (int i = 0; i < sectionCount; i++) {
-      final var sectionHolder = sectionHolders[i];
-      if (sectionHolder == null) {
-        continue;
-      }
-      chunkSections[i] = sectionHolder.getComponent(ChunkSection.getComponentType());
-      if (chunkSections[i] != null) {
-        blockSections[i] = sectionHolder.ensureAndGetComponent(BlockSection.getComponentType());
-      }
-    }
-
-    final var chunk = event.getChunk();
-    BetterGrassPass.applyToFreshChunk(
-        chunk.getX(), chunk.getZ(), chunkSections, blockSections, grassVariants, occlusion);
+    BetterGrassPass.applyToFreshSection(chunkSection, blockSection, grassVariants, occlusion);
   }
 }

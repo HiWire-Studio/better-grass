@@ -6,31 +6,33 @@ import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.HolderSystem;
-import com.hypixel.hytale.math.util.ChunkUtil;
-import com.hypixel.hytale.server.core.universe.world.chunk.BlockChunk;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.ChunkSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import javax.annotation.Nonnull;
 
 /**
- * Closes the chunk-border seams once a chunk column is live.
+ * Closes the section-border seams once a chunk section is live.
  *
- * <p>The interior of a chunk is converted earlier, during pre-load, where nobody has been sent the
- * chunk yet and the change is invisible. That pass cannot decide the outermost block of each edge,
- * because deciding it means reading the chunk next door while this one is still loading. This
- * system picks those up afterwards, when neighbours are addressable.
+ * <p>The interior of a section is converted earlier, during pre-load, where nobody has been sent
+ * the section yet and the change is invisible. That pass cannot decide the outermost block of each
+ * horizontal edge or the bottom slice ({@code localY == 0}), because deciding them means reading a
+ * neighbouring section while this one is still loading. This system picks those up afterwards, when
+ * neighbours are addressable.
  *
- * <p>It fixes both sides: this chunk's strips and the facing strips of each already-loaded
- * neighbour. A chunk that loaded alone gets its border finished when each neighbour shows up, so
+ * <p>It fixes every side that can read this section: this section's own borders, the borders of its
+ * four horizontal neighbours, and the bottom slices of the section directly above and its four
+ * horizontal neighbours (whose {@code y - 1} below-diagonal reads reach into this section's top
+ * slice). A section that loaded alone gets its borders finished as each neighbour shows up, so
  * borders converge with no world-wide pass and no command.
  *
  * <p>The work is deferred onto the world thread rather than done inline. That keeps it clear of
  * whatever load ordering is in flight, and costs nothing in correctness: {@link BetterGrassRule}
- * re-reads every block it looks at, so a chunk that unloaded in the meantime simply yields no
+ * re-reads every block it looks at, so a section that unloaded in the meantime simply yields no
  * changes.
  */
 public final class BetterGrassChunkSystem extends HolderSystem<ChunkStore> {
 
-  /** The four horizontal chunk neighbours whose shared border needs finishing. */
+  /** The four horizontal section neighbours whose shared border needs finishing. */
   private static final int[] NEIGHBOUR_X = {0, 1, 0, -1};
 
   private static final int[] NEIGHBOUR_Z = {-1, 0, 1, 0};
@@ -43,7 +45,7 @@ public final class BetterGrassChunkSystem extends HolderSystem<ChunkStore> {
 
   @Override
   public Query<ChunkStore> getQuery() {
-    return BlockChunk.getComponentType();
+    return ChunkSection.getComponentType();
   }
 
   @Override
@@ -55,16 +57,17 @@ public final class BetterGrassChunkSystem extends HolderSystem<ChunkStore> {
       return;
     }
 
-    final var blockChunk = holder.getComponent(BlockChunk.getComponentType());
-    if (blockChunk == null) {
+    final var chunkSection = holder.getComponent(ChunkSection.getComponentType());
+    if (chunkSection == null) {
       return;
     }
 
     final var chunkStore = store.getExternalData();
-    final int chunkX = blockChunk.getX();
-    final int chunkZ = blockChunk.getZ();
+    final int sectionX = chunkSection.getX();
+    final int sectionY = chunkSection.getY();
+    final int sectionZ = chunkSection.getZ();
 
-    chunkStore.getWorld().execute(() -> finishBorders(chunkStore, chunkX, chunkZ));
+    chunkStore.getWorld().execute(() -> finishBorders(chunkStore, sectionX, sectionY, sectionZ));
   }
 
   @Override
@@ -75,38 +78,49 @@ public final class BetterGrassChunkSystem extends HolderSystem<ChunkStore> {
     // Nothing to undo: converted blocks are ordinary world state.
   }
 
-  /** Re-evaluates the border strips of this chunk and of each loaded neighbour. */
+  /** Re-evaluates the border blocks of this section and of each loaded neighbour that reads it. */
   private void finishBorders(
-      @Nonnull final ChunkStore chunkStore, final int chunkX, final int chunkZ) {
+      @Nonnull final ChunkStore chunkStore,
+      final int sectionX,
+      final int sectionY,
+      final int sectionZ) {
     final var variants = feature.variants();
     if (variants == null) {
       return;
     }
 
-    applyEdges(chunkStore, variants, feature.occlusion(), chunkX, chunkZ);
+    final var occlusion = feature.occlusion();
 
+    // This section's own horizontal edges and bottom slice.
+    BetterGrassPass.applyToSectionBorders(
+        chunkStore, sectionX, sectionY, sectionZ, false, variants, occlusion);
+
+    // The four horizontal neighbours at the same Y, whose facing edges read into this section.
     for (int i = 0; i < NEIGHBOUR_X.length; i++) {
-      applyEdges(
+      BetterGrassPass.applyToSectionBorders(
           chunkStore,
+          sectionX + NEIGHBOUR_X[i],
+          sectionY,
+          sectionZ + NEIGHBOUR_Z[i],
+          false,
           variants,
-          feature.occlusion(),
-          chunkX + NEIGHBOUR_X[i],
-          chunkZ + NEIGHBOUR_Z[i]);
-    }
-  }
-
-  /** Runs the edge pass over one chunk, if it is loaded. */
-  private static void applyEdges(
-      @Nonnull final ChunkStore chunkStore,
-      @Nonnull final GrassVariants variants,
-      @Nonnull final FaceOcclusion occlusion,
-      final int chunkX,
-      final int chunkZ) {
-    final var chunkRef = chunkStore.getChunkReference(ChunkUtil.indexChunk(chunkX, chunkZ));
-    if (chunkRef == null || !chunkRef.isValid()) {
-      return;
+          occlusion);
     }
 
-    BetterGrassPass.applyToChunkEdges(chunkStore, chunkX, chunkZ, variants, occlusion);
+    // The bottom slice (localY == 0) of the section above and its four horizontal neighbours,
+    // whose below-diagonal (y - 1) lookups reach into this section's top slice (localY == 31).
+    final int aboveY = sectionY + 1;
+    BetterGrassPass.applyToSectionBorders(
+        chunkStore, sectionX, aboveY, sectionZ, true, variants, occlusion);
+    for (int i = 0; i < NEIGHBOUR_X.length; i++) {
+      BetterGrassPass.applyToSectionBorders(
+          chunkStore,
+          sectionX + NEIGHBOUR_X[i],
+          aboveY,
+          sectionZ + NEIGHBOUR_Z[i],
+          true,
+          variants,
+          occlusion);
+    }
   }
 }

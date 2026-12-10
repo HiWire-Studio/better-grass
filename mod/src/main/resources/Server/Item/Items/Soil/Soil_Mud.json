@@ -55,8 +55,9 @@
     "BlockSoundSetId": "Mud",
     "PhysicalMaterialId": "Dirt",
     "MovementSettings": {
-      "HorizontalSpeedMultiplier": 0.7,
-      "JumpForceMultiplier": 0.9
+      "HorizontalSpeedMultiplier": 1,
+      "JumpForceMultiplier": 1,
+      "Drag": 0.94
     },
     "TransitionTexture": "BlockTextures/Transition_Soil_Mud.png",
     "TransitionToGroups": [

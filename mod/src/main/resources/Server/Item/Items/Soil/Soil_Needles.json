@@ -36,7 +36,7 @@
   "BlockType": {
     "Material": "Solid",
     "DrawType": "Cube",
-    "Group": "Cover",
+    "Group": "Soil",
     "Flags": {},
     "Gathering": {
       "Breaking": {
@@ -63,6 +63,8 @@
       "Mud",
       "Grass",
       "LeavesGround",
+      "Sand",
+      "Cobble",
       "Grass_Cold",
       "GrassDeep",
       "GrassDeepSunny",

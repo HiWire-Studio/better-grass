@@ -14,16 +14,15 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.function.IntConsumer;
 import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 
 /**
- * Applies {@link BetterGrassRule} across chunks.
+ * Applies {@link BetterGrassRule} across chunk sections.
  *
  * <p>Three entry points, because the callers write blocks very differently. {@link
- * #applyToFreshChunk} runs from the pre-load hook on a chunk nobody has been sent yet, so it writes
- * straight into the section holders via {@link BlockOperations#setBlockPreLoad}. {@link
- * #applyToChunkEdges} and {@link #applyAt} run on the world thread over live chunks and go through
- * {@link BlockOperations#setBlock} so clients are told about the change.
+ * #applyToFreshSection} runs from the section pre-load hook on a section nobody has been sent yet,
+ * so it writes straight into the section holder via {@link BlockOperations#setBlockPreLoad}. {@link
+ * #applyToSectionBorders} and {@link #applyAt} run on the world thread over live sections and go
+ * through {@link BlockOperations#setBlock} so clients are told about the change.
  *
  * <p>Both walk only the blocks that are actually grass: {@code BlockSection} keeps a palette, so
  * {@code containsAny} rejects a section in one lookup and {@code find} enumerates just the matching
@@ -48,15 +47,15 @@ public final class BetterGrassPass {
 
   private BetterGrassPass() {}
 
-  /** Receives one grass block found in a chunk, with both its local and world coordinates. */
+  /** Receives one grass block found in a section, with both its local and world coordinates. */
   @FunctionalInterface
   private interface GrassBlockVisitor {
     void visit(
         @Nonnull BlockSection section,
-        int sectionIndex,
         int index,
         int blockId,
         int localX,
+        int localY,
         int localZ,
         int worldX,
         int worldY,
@@ -64,39 +63,40 @@ public final class BetterGrassPass {
   }
 
   /**
-   * Converts grass in a chunk that is still being loaded, writing directly into its sections.
+   * Converts grass in a section that is still being loaded, writing directly into the section.
    *
-   * <p>Only positions whose whole neighbourhood lies inside this column can be decided here; see
-   * {@link BlockAccessors#ofChunkColumn}. Edge blocks are left to {@link #applyToChunkEdges},
-   * which runs once the chunk is live and its neighbours are readable.
+   * <p>Only positions whose whole neighbourhood lies inside this section can be decided here; see
+   * {@link BlockAccessors#ofSection}. Horizontal edge blocks and the bottom layer ({@code localY ==
+   * 0}) are left to {@link #applyToSectionBorders}, which runs once the section is live and its
+   * neighbours are readable.
    *
-   * @param chunkSections the column's sections, indexed by section y
-   * @param blockSections the matching block data, indexed by section y
    * @return the number of blocks changed
    */
-  public static int applyToFreshChunk(
-      final int chunkX,
-      final int chunkZ,
-      @Nonnull final ChunkSection[] chunkSections,
-      @Nonnull final BlockSection[] blockSections,
+  public static int applyToFreshSection(
+      @Nonnull final ChunkSection chunkSection,
+      @Nonnull final BlockSection blockSection,
       @Nonnull final GrassVariants variants,
       @Nonnull final FaceOcclusion occlusion) {
-    final BlockAccess access = BlockAccessors.ofChunkColumn(chunkX, chunkZ, blockSections);
+    final int sectionX = chunkSection.getX();
+    final int sectionY = chunkSection.getY();
+    final int sectionZ = chunkSection.getZ();
+    final BlockAccess access = BlockAccessors.ofSection(sectionX, sectionY, sectionZ, blockSection);
     final int[] changed = {0};
 
     forEachGrassBlock(
-        chunkX,
-        chunkZ,
-        blockSections,
+        sectionX,
+        sectionY,
+        sectionZ,
+        blockSection,
         variants.allGrassIds(),
-        (section, sectionIndex, index, blockId, localX, localZ, worldX, worldY, worldZ) -> {
+        (section, index, blockId, localX, localY, localZ, worldX, worldY, worldZ) -> {
           final int desired =
               BetterGrassRule.desiredBlock(access, variants, occlusion, worldX, worldY, worldZ);
           if (desired == BetterGrassRule.NO_CHANGE) {
             return;
           }
           if (BlockOperations.setBlockPreLoad(
-              chunkSections[sectionIndex],
+              chunkSection,
               section,
               worldX,
               worldY,
@@ -112,45 +112,50 @@ public final class BetterGrassPass {
   }
 
   /**
-   * Re-evaluates only the four one-block-wide border strips of a loaded chunk.
+   * Re-evaluates the boundary blocks of a live section that could not be decided during pre-load.
    *
-   * <p>{@link #applyToFreshChunk} cannot decide those, because deciding them means reading the
-   * chunk next door while this one is still loading. Once the chunk is live its neighbours are
-   * addressable, and this closes the seam. Every chunk gets another go at its strips as each
-   * neighbour arrives, so the borders converge without any world-wide pass.
+   * <p>When {@code bottomOnly} is {@code false}, this checks the four horizontal edge strips and
+   * the bottom slice ({@code localY == 0}). When {@code bottomOnly} is {@code true}, only {@code
+   * localY == 0} is checked -- used when a section arrives underneath this one, since only the
+   * bottom slice reads {@code y - 1} across the vertical boundary.
    *
    * @return the number of blocks changed
    */
-  public static int applyToChunkEdges(
+  public static int applyToSectionBorders(
       @Nonnull final ChunkStore chunkStore,
-      final int chunkX,
-      final int chunkZ,
+      final int sectionX,
+      final int sectionY,
+      final int sectionZ,
+      final boolean bottomOnly,
       @Nonnull final GrassVariants variants,
       @Nonnull final FaceOcclusion occlusion) {
-    final BlockAccess access = BlockAccessors.ofLoadedChunks(chunkStore);
-    final var store = chunkStore.getStore();
-
-    @SuppressWarnings("unchecked")
-    final Ref<ChunkStore>[] sectionRefs = new Ref[ChunkUtil.HEIGHT_SECTIONS];
-    final var blockSections = new BlockSection[ChunkUtil.HEIGHT_SECTIONS];
-    for (int sectionIndex = 0; sectionIndex < ChunkUtil.HEIGHT_SECTIONS; sectionIndex++) {
-      final var sectionRef = chunkStore.getChunkSectionReference(chunkX, sectionIndex, chunkZ);
-      if (sectionRef == null || !sectionRef.isValid()) {
-        continue;
-      }
-      sectionRefs[sectionIndex] = sectionRef;
-      blockSections[sectionIndex] = store.getComponent(sectionRef, BlockSection.getComponentType());
+    final var sectionRef = chunkStore.getChunkSectionReference(sectionX, sectionY, sectionZ);
+    if (sectionRef == null || !sectionRef.isValid()) {
+      return 0;
     }
 
+    final var blockSection =
+        chunkStore.getStore().getComponent(sectionRef, BlockSection.getComponentType());
+    if (blockSection == null || blockSection.isSolidAir()) {
+      return 0;
+    }
+
+    final BlockAccess access = BlockAccessors.ofLoadedChunks(chunkStore);
     final int[] changed = {0};
 
     forEachGrassBlock(
-        chunkX,
-        chunkZ,
-        blockSections,
+        sectionX,
+        sectionY,
+        sectionZ,
+        blockSection,
         variants.allGrassIds(),
-        (section, sectionIndex, index, blockId, localX, localZ, worldX, worldY, worldZ) -> {
-          if (localX != 0
+        (section, index, blockId, localX, localY, localZ, worldX, worldY, worldZ) -> {
+          if (bottomOnly) {
+            if (localY != 0) {
+              return;
+            }
+          } else if (localY != 0
+              && localX != 0
               && localX != ChunkUtil.SIZE_MINUS_1
               && localZ != 0
               && localZ != ChunkUtil.SIZE_MINUS_1) {
@@ -162,8 +167,7 @@ public final class BetterGrassPass {
           if (desired == BetterGrassRule.NO_CHANGE) {
             return;
           }
-          if (setLiveBlock(
-              chunkStore, sectionRefs[sectionIndex], worldX, worldY, worldZ, desired)) {
+          if (setLiveBlock(chunkStore, sectionRef, worldX, worldY, worldZ, desired)) {
             changed[0]++;
           }
         });
@@ -174,8 +178,9 @@ public final class BetterGrassPass {
   /**
    * Re-evaluates a single position in a loaded world.
    *
-   * <p>Used for the handful of positions a block placement or break can affect. Resolves the chunk
-   * itself and does nothing if it is not loaded, so this is safe to call from a deferred task.
+   * <p>Used for the handful of positions a block placement or break can affect. Resolves the
+   * section itself and does nothing if it is not loaded, so this is safe to call from a deferred
+   * task.
    *
    * @return {@code true} if the block was changed
    */
@@ -230,58 +235,48 @@ public final class BetterGrassPass {
   }
 
   /**
-   * Visits every block in the column whose id is in {@code grassIds}.
+   * Visits every block in the section whose id is in {@code grassIds}.
    *
-   * <p>Indices are collected per section before being visited, so the visitor is free to write
-   * blocks without mutating the palette that is being enumerated.
-   *
-   * @param sections the column's block data, indexed by section y; missing sections are skipped
+   * <p>Indices are collected before being visited, so the visitor is free to write blocks without
+   * mutating the palette that is being enumerated.
    */
   private static void forEachGrassBlock(
-      final int chunkX,
-      final int chunkZ,
-      @Nonnull final BlockSection[] sections,
+      final int sectionX,
+      final int sectionY,
+      final int sectionZ,
+      @Nonnull final BlockSection section,
       @Nonnull final IntList grassIds,
       @Nonnull final GrassBlockVisitor visitor) {
-    if (grassIds.isEmpty()) {
+    if (grassIds.isEmpty() || section.isSolidAir() || !section.containsAny(grassIds)) {
       return;
     }
 
-    final int chunkBlockX = chunkX << ChunkUtil.BITS;
-    final int chunkBlockZ = chunkZ << ChunkUtil.BITS;
     final var indices = new IntArrayList();
-    final int sectionCount = Math.min(sections.length, ChunkUtil.HEIGHT_SECTIONS);
+    // Explicitly typed: BlockSection.find is overloaded on IntConsumer and BiIntConsumer, and a
+    // bare lambda matches both.
+    final IntConsumer collect = indices::add;
+    section.find(grassIds, collect);
 
-    for (int sectionIndex = 0; sectionIndex < sectionCount; sectionIndex++) {
-      @Nullable final BlockSection section = sections[sectionIndex];
-      if (section == null || section.isSolidAir() || !section.containsAny(grassIds)) {
-        continue;
-      }
+    final int baseX = sectionX << ChunkUtil.BITS;
+    final int baseY = sectionY << ChunkUtil.BITS;
+    final int baseZ = sectionZ << ChunkUtil.BITS;
 
-      indices.clear();
-      // Explicitly typed: BlockSection.find is overloaded on IntConsumer and BiIntConsumer, and a
-      // bare lambda matches both.
-      final IntConsumer collect = indices::add;
-      section.find(grassIds, collect);
+    for (int i = 0; i < indices.size(); i++) {
+      final int index = indices.getInt(i);
+      final int localX = ChunkUtil.xFromIndex(index);
+      final int localY = ChunkUtil.yFromIndex(index);
+      final int localZ = ChunkUtil.zFromIndex(index);
 
-      final int sectionBaseY = sectionIndex << ChunkUtil.BITS;
-      for (int i = 0; i < indices.size(); i++) {
-        final int index = indices.getInt(i);
-        final int localX = ChunkUtil.xFromIndex(index);
-        final int localZ = ChunkUtil.zFromIndex(index);
-        final int worldY = sectionBaseY | ChunkUtil.yFromIndex(index);
-
-        visitor.visit(
-            section,
-            sectionIndex,
-            index,
-            section.get(index),
-            localX,
-            localZ,
-            chunkBlockX | localX,
-            worldY,
-            chunkBlockZ | localZ);
-      }
+      visitor.visit(
+          section,
+          index,
+          section.get(index),
+          localX,
+          localY,
+          localZ,
+          baseX | localX,
+          baseY | localY,
+          baseZ | localZ);
     }
   }
 }

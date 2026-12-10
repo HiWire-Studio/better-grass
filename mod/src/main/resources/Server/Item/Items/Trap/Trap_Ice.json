@@ -47,36 +47,73 @@
         "Texture": "BlockTextures/Rock_Ice_Cracked.png"
       }
     ],
+    "FallingBlockSettings": {
+      "Impact": {
+        "Type": "Break"
+      },
+      "HitboxCollisionConfig": "HardCollision"
+    },
     "Interactions": {
-      "CollisionEnter": {
-        "Cooldown": {
-          "Id": "Collision",
-          "Cooldown": 0
-        },
+      "Primary": {
         "Interactions": [
           {
             "Type": "Condition",
             "RequiredGameMode": "Adventure",
             "Next": {
-              "Type": "BlockCondition",
-              "Matchers": [
-                {
-                  "Block": {
-                    "Id": "Trap_Ice"
-                  },
-                  "Face": "Up",
-                  "StaticFace": true
-                }
-              ],
+              "Type": "ChangeState",
+              "UpdateBlockState": true,
+              "Changes": {
+                "default": "Exploding"
+              }
+            },
+            "Failed": {
+              "Type": "BreakBlock"
+            }
+          }
+        ]
+      },
+      "Collision": {
+        "Interactions": [
+          {
+            "Type": "Condition",
+            "RequiredGameMode": "Adventure",
+            "Next": {
+              "Type": "Condition",
+              "Crouching": false,
               "Next": {
-                "Type": "ChangeBlock",
+                "Type": "ChangeState",
+                "UpdateBlockState": true,
                 "Changes": {
-                  "Trap_Ice": "Empty"
+                  "default": "Exploding"
                 }
               }
             }
           }
         ]
+      }
+    },
+    "ExplosionConfig": {
+      "DetonateExplosiveBlocks": true,
+      "DamageEntities": true,
+      "DamageBlocks": false,
+      "BlockDamageRadius": 1,
+      "BlockDropChance": 0.1,
+      "EntityDamage": 0,
+      "EntityDamageRadius": 1
+    },
+    "ExplosionReactionState": "Exploding",
+    "State": {
+      "Definitions": {
+        "Exploding": {
+          "BlockEntity": {
+            "Components": {
+              "BlockExplosive": {
+                "PrimedOnPlace": true,
+                "FuseDuration": 0.05
+              }
+            }
+          }
+        }
       }
     },
     "TransitionToTag": "Fluid=Water",

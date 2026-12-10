@@ -1,0 +1,103 @@
+{
+  "TranslationProperties": {
+    "Name": "server.items.Fluid_Tar_Void.name"
+  },
+  "Icon": "Icons/ItemsGenerated/Fluid_Tar_Void.png",
+  "Categories": [
+    "Blocks.Fluids"
+  ],
+  "Interactions": {
+    "Secondary": {
+      "Interactions": [
+        {
+          "Type": "PlaceFluid",
+          "FluidToPlace": "Tar_Void_Source"
+        }
+      ]
+    }
+  },
+  "BlockType": {
+    "DrawType": "Cube",
+    "Group": "Fluid",
+    "Material": "Solid",
+    "TransitionTexture": "BlockTextures/Transition_Fluid_Tar.png",
+    "TransitionToGroups": [
+      "Dirt_Dry",
+      "Mud",
+      "Dirt",
+      "Grass",
+      "GrassDeep",
+      "GrassDeepSunny",
+      "Grass_Dry",
+      "Stone",
+      "Sand",
+      "Sand_White",
+      "Clay",
+      "Grass_Cold",
+      "Grass_Burnt",
+      "Grass_Wet"
+    ],
+    "Effect": [
+      "Slime"
+    ],
+    "Flags": {},
+    "BlockParticleSetId": "Tar",
+    "Textures": [
+      {
+        "Weight": 1,
+        "All": "BlockTextures/Fluid_Tar_Void.png"
+      }
+    ],
+    "ParticleColor": "#1d1c35",
+    "BlockSoundSetId": "Mud",
+    "PhysicalMaterialId": "Dirt",
+    "Interactions": {
+      "Collision": {
+        "Cooldown": {
+          "Id": "SlowEffect",
+          "Cooldown": 0.1
+        },
+        "Interactions": [
+          {
+            "Type": "Condition",
+            "RequiredGameMode": "Adventure",
+            "Next": {
+              "Type": "ApplyEffect",
+              "EffectId": {
+                "Duration": 0.1,
+                "OverlapBehavior": "Overwrite",
+                "ApplicationEffects": {
+                  "HorizontalSpeedMultiplier": 0.2
+                },
+                "StatModifiers": {
+                  "Oxygen": -1
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "TextureComputedColor": "#17172e"
+  },
+  "PlayerAnimationsId": "Block",
+  "Tags": {
+    "Material": [
+      "Fluid"
+    ]
+  },
+  "MaxStack": 1,
+  "ItemSoundSetId": "ISS_Blocks_Soft",
+  "IconProperties": {
+    "Scale": 0.58823,
+    "Rotation": [
+      22.5,
+      45,
+      22.5
+    ],
+    "Translation": [
+      0,
+      -13.5
+    ]
+  }
+}

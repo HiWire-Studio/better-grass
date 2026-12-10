@@ -57,15 +57,16 @@
       "Grass"
     ],
     "TransitionTexture": "BlockTextures/Transition_Soil_Grass_Dry.png",
-    "Tint": [
-      "#f3d97c"
-    ],
     "ParticleColor": "#eae8e8",
     "RandomTickProcedure": {
       "AllowedTag": "Spreadable=Grass_Dry",
       "RevertBlock": "Soil_Dirt_Dry"
     },
     "TextureComputedColor": "#F6E5DA",
+    "TintUp": [
+      "#ece27e"
+    ],
+    "BiomeTintUp": 100,
     "Group": "Grass_Dry"
   }
 }

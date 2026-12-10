@@ -69,12 +69,16 @@ public class BetterGrassExplainCommand extends AbstractPlayerCommand {
 
     final var out = new StringBuilder();
     out.append("Better Grass @ ").append(pos.x).append(' ').append(pos.y).append(' ').append(pos.z);
-    out.append("\n  chunk ")
-        .append(pos.x >> ChunkUtil.BITS)
+    out.append("\n  section ")
+        .append(ChunkUtil.chunkCoordinate(pos.x))
         .append(',')
-        .append(pos.z >> ChunkUtil.BITS)
+        .append(ChunkUtil.chunkCoordinate(pos.y))
+        .append(',')
+        .append(ChunkUtil.chunkCoordinate(pos.z))
         .append("  local x=")
         .append(pos.x & ChunkUtil.SIZE_MASK)
+        .append(" y=")
+        .append(pos.y & ChunkUtil.SIZE_MASK)
         .append(" z=")
         .append(pos.z & ChunkUtil.SIZE_MASK)
         .append(edgeNote(pos));
@@ -147,10 +151,15 @@ public class BetterGrassExplainCommand extends AbstractPlayerCommand {
 
   private static String edgeNote(@Nonnull final Vector3i pos) {
     final int lx = pos.x & ChunkUtil.SIZE_MASK;
+    final int ly = pos.y & ChunkUtil.SIZE_MASK;
     final int lz = pos.z & ChunkUtil.SIZE_MASK;
     final boolean edge =
-        lx == 0 || lx == ChunkUtil.SIZE_MINUS_1 || lz == 0 || lz == ChunkUtil.SIZE_MINUS_1;
-    return edge ? "  (CHUNK EDGE - needs the neighbouring chunk)" : "";
+        lx == 0
+            || lx == ChunkUtil.SIZE_MINUS_1
+            || ly == 0
+            || lz == 0
+            || lz == ChunkUtil.SIZE_MINUS_1;
+    return edge ? "  (SECTION EDGE - needs a neighbouring section)" : "";
   }
 
   private static String describe(final int blockId) {

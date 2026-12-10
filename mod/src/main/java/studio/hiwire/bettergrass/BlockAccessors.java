@@ -12,53 +12,48 @@ public final class BlockAccessors {
   private BlockAccessors() {}
 
   /**
-   * Reads only within a single chunk column.
+   * Reads only within a single 32&times;32&times;32 chunk section.
    *
-   * <p>Used from the chunk pre-load hook, which runs while the chunk is still being loaded. Reading
-   * a neighbouring chunk's components at that point would mean touching state owned by another
-   * load, so anything outside this column is reported as {@link BlockType#UNKNOWN_ID} and the rule
-   * declines to decide. The cost is that the outermost block of each edge is left alone until
-   * the chunk is live and {@code BetterGrassPass.applyToChunkEdges} can read across the
-   * boundary.
-   *
-   * @param sections the column's block data, indexed by section y; a missing section reads as
-   *     {@link BlockType#UNKNOWN_ID}
+   * <p>Used from the section pre-load hook, which runs while the section is still being loaded.
+   * Reading a neighbouring section's components at that point would mean touching state owned by
+   * another load, so anything outside this section is reported as {@link BlockType#UNKNOWN_ID} and
+   * the rule declines to decide. The cost is that blocks on the horizontal edges and the bottom
+   * layer of the section are left alone until the section is live and {@code
+   * BetterGrassPass.applyToSectionBorders} can read across the boundary.
    */
   @Nonnull
-  public static BlockAccess ofChunkColumn(
-      final int chunkX, final int chunkZ, @Nonnull final BlockSection[] sections) {
+  public static BlockAccess ofSection(
+      final int sectionX,
+      final int sectionY,
+      final int sectionZ,
+      @Nonnull final BlockSection section) {
     return (x, y, z) -> {
-      if (y < ChunkUtil.MIN_Y || y >= ChunkUtil.HEIGHT) {
-        return BlockType.EMPTY_ID;
-      }
-      if ((x >> ChunkUtil.BITS) != chunkX || (z >> ChunkUtil.BITS) != chunkZ) {
+      if (ChunkUtil.chunkCoordinate(x) != sectionX
+          || ChunkUtil.chunkCoordinate(y) != sectionY
+          || ChunkUtil.chunkCoordinate(z) != sectionZ) {
         return BlockType.UNKNOWN_ID;
       }
-      final int sectionIndex = y >> ChunkUtil.BITS;
-      if (sectionIndex >= sections.length || sections[sectionIndex] == null) {
-        return BlockType.UNKNOWN_ID;
-      }
-      return sections[sectionIndex].get(x, y, z);
+      return section.get(x, y, z);
     };
   }
 
   /**
-   * Reads any position whose chunk section is currently in memory, and reports {@link
-   * BlockType#UNKNOWN_ID} for everything else.
+   * Reads any position whose chunk section is currently in memory.
    *
-   * <p>Used by the commands, which run on the world thread over chunks that are already loaded, so
-   * neighbouring chunks are normally available and edges resolve properly.
+   * <p>Sections that are confirmed absent or outside the grid bounds read as {@link
+   * BlockType#EMPTY_ID}; sections that are simply not loaded yet read as {@link
+   * BlockType#UNKNOWN_ID} so {@link BetterGrassRule} defers rather than guessing.
    */
   @Nonnull
   public static BlockAccess ofLoadedChunks(@Nonnull final ChunkStore chunkStore) {
     return (x, y, z) -> {
-      if (y < ChunkUtil.MIN_Y || y >= ChunkUtil.HEIGHT) {
-        return BlockType.EMPTY_ID;
-      }
+      final int sx = ChunkUtil.chunkCoordinate(x);
+      final int sy = ChunkUtil.chunkCoordinate(y);
+      final int sz = ChunkUtil.chunkCoordinate(z);
 
-      final var sectionRef = chunkStore.getChunkSectionReferenceAtBlock(x, y, z);
+      final var sectionRef = chunkStore.getChunkSectionReference(sx, sy, sz);
       if (sectionRef == null || !sectionRef.isValid()) {
-        return BlockType.UNKNOWN_ID;
+        return chunkStore.canContainSection(sx, sy, sz) ? BlockType.UNKNOWN_ID : BlockType.EMPTY_ID;
       }
 
       final var section =
